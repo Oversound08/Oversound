@@ -294,6 +294,106 @@ html.splash-on,html.splash-on body{overflow:hidden}
  .os-cmp-t td,.os-cmp-t .os-cmp-h{width:calc((100% - 170px) / var(--n))}.os-cmp-hint{display:none}.os-cmp-img{max-width:220px}}
 </style></head>
 <body><div id="os-splash" aria-hidden="true"><div class="sp-c"><i class="sp-r"></i><i class="sp-r"></i><i class="sp-r"></i><img class="sp-l" src="/icone/logo-app.webp" alt="" width="640" height="372"><div class="sp-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+<style id="suoni">/* tasto audio nell'intestazione */
+.os-suoni{position:relative;display:inline-grid;place-items:center;border-radius:9999px;padding:.5rem;color:#18181b;transition:background-color .15s}
+.os-suoni:hover{background-color:#f4f4f5}.os-suoni:focus-visible{outline:2px solid #e10600;outline-offset:2px}
+.os-suoni .os-onde{opacity:.55;transition:opacity .2s}.os-suoni[aria-pressed=true]{color:#e10600}.os-suoni[aria-pressed=true] .os-onde{opacity:1}
+.os-suoni[aria-pressed=true] .os-onde path{animation:os-onda 1.6s ease-in-out infinite}.os-suoni[aria-pressed=true] .os-onde path+path{animation-delay:.25s}
+@keyframes os-onda{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.os-suoni .os-onde path{animation:none!important}}
+</style>
+<script>/* ===== SUONI DEL SITO (sound design) =====
+ Tutti i suoni sono generati qui con Web Audio: nessun file da scaricare, niente audio protetto.
+ Spenti finché il cliente non tocca il tasto 🔊 nell'intestazione; la scelta resta in localStorage «os-suoni».
+ Ogni categoria ha il suo strumento e la sua nota (tutte nella scala pentatonica di Do, così stanno bene insieme):
+ si sentono passando col mouse sulle categorie e toccandole. Clic morbido su pulsanti e link, due note che salgono
+ per «aggiungi al carrello», un accordo pieno quando l'ordine è confermato. */
+(function(){
+var W=window,K='os-suoni',ctx=null,out=null,wet=null,on=false,ult=0,ultH=0,acqFatto=0,noise=null,ksCache={};
+try{on=localStorage.getItem(K)==='1'}catch(e){}
+var calmo=function(){try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
+function avvia(){if(ctx)return ctx;var AC=W.AudioContext||W.webkitAudioContext;if(!AC)return null;
+ try{ctx=new AC({latencyHint:'interactive'})}catch(e){try{ctx=new AC()}catch(e2){return null}}
+ var comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(ctx.destination);
+ out=ctx.createGain();out.gain.value=.32;out.connect(comp);
+ /* riverbero corto e caldo, come una piccola sala */
+ var len=Math.floor(ctx.sampleRate*1.6),b=ctx.createBuffer(2,len,ctx.sampleRate);
+ for(var c=0;c<2;c++){var d=b.getChannelData(c);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+ var cv=ctx.createConvolver();cv.buffer=b;var lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3200;
+ wet=ctx.createGain();wet.gain.value=.22;wet.connect(cv);cv.connect(lp);lp.connect(out);
+ var nl=Math.floor(ctx.sampleRate*.5);noise=ctx.createBuffer(1,nl,ctx.sampleRate);var nd=noise.getChannelData(0);for(var j=0;j<nl;j++)nd[j]=Math.random()*2-1;
+ return ctx}
+/* il browser fa partire l'audio solo dopo un tocco: finché è sospeso i suoni restano in coda e partono al primo tocco */
+function pronto(soloAttivo){if(!on)return null;var c=avvia();if(!c)return null;if(c.state!=='running'){if(soloAttivo)return null;try{c.resume()}catch(e){}}return c}
+/* ---- mattoncini ---- */
+function dest(g,r){g.connect(out);if(r)g.connect(wet)}
+function env(t,a,d,v){var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);return g}
+function osc(tipo,f,t,durata,g,det){var o=ctx.createOscillator();o.type=tipo;o.frequency.setValueAtTime(f,t);if(det)o.detune.value=det;o.connect(g);o.start(t);o.stop(t+durata+.05);return o}
+function rumore(t,durata,v,tipo,f,q,r){var s=ctx.createBufferSource();s.buffer=noise;var fl=ctx.createBiquadFilter();fl.type=tipo||'bandpass';fl.frequency.value=f||3000;fl.Q.value=q||1;var g=env(t,.002,durata,v);s.connect(fl);fl.connect(g);dest(g,r);s.start(t);s.stop(t+durata+.05)}
+/* ---- strumenti ---- */
+var STR={
+ /* chitarra: corda pizzicata (Karplus-Strong) */
+ chitarra:function(f,t,v){var k=Math.round(f),buf=ksCache[k];if(!buf){var sr=ctx.sampleRate,n=Math.floor(sr*1.4),p=Math.round(sr/f);buf=ctx.createBuffer(1,n,sr);var d=buf.getChannelData(0);
+   for(var i=0;i<p;i++)d[i]=Math.random()*2-1;for(i=p;i<n;i++)d[i]=.996*.5*(d[i-p]+d[i-p+1]);ksCache[k]=buf}
+  var s=ctx.createBufferSource();s.buffer=buf;var lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=f*7;var g=ctx.createGain();g.gain.value=v*1.3;s.connect(lp);lp.connect(g);dest(g,1);s.start(t)},
+ /* pianoforte: fondamentale + armoniche che si spengono in fretta */
+ piano:function(f,t,v){[[1,1,1.6],[2,.35,.9],[3,.12,.5],[4,.06,.35]].forEach(function(h){var g=env(t,.004,h[2],v*h[1]);dest(g,1);osc('sine',f*h[0],t,h[2],g,h[0]>1?3:0)})},
+ /* piano elettrico per l'home recording (FM leggera) */
+ rhodes:function(f,t,v){var g=env(t,.005,1.4,v);dest(g,1);var o=ctx.createOscillator(),m=ctx.createOscillator(),mg=ctx.createGain();o.frequency.value=f;m.frequency.value=f*1;mg.gain.setValueAtTime(f*1.2,t);mg.gain.exponentialRampToValueAtTime(f*.05,t+.6);m.connect(mg);mg.connect(o.frequency);o.connect(g);o.start(t);m.start(t);o.stop(t+1.5);m.stop(t+1.5);var g2=env(t,.002,.25,v*.25);dest(g2,0);osc('sine',f*14,t,.25,g2)},
+ /* tamburo: tom con caduta di intonazione + pelle */
+ tamburo:function(f,t,v){var g=env(t,.002,.45,v*1.4);dest(g,1);var o=osc('sine',f*2.2,t,.45,g);o.frequency.exponentialRampToValueAtTime(f,t+.12);rumore(t,.08,v*.35,'bandpass',1800,.8,1)},
+ /* fiato: soffio + nota con vibrato */
+ fiato:function(f,t,v){var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.7,t+.07);g.gain.setValueAtTime(v*.7,t+.25);g.gain.exponentialRampToValueAtTime(.0001,t+.75);dest(g,1);var o=osc('sine',f,t,.8,g),lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=5.2;lg.gain.value=f*.006;lfo.connect(lg);lg.connect(o.frequency);lfo.start(t);lfo.stop(t+.85);var g2=env(t,.01,.6,v*.12);dest(g2,1);osc('sine',f*2,t,.6,g2);rumore(t,.12,v*.18,'bandpass',f*3,2,1)},
+ /* archi: arco morbido, attacco lento */
+ arco:function(f,t,v){var lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(600,t);lp.frequency.linearRampToValueAtTime(1800,t+.25);var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.45,t+.18);g.gain.setValueAtTime(v*.45,t+.35);g.gain.exponentialRampToValueAtTime(.0001,t+1.1);lp.connect(g);dest(g,1);osc('sawtooth',f,t,1.1,lp,-4);osc('sawtooth',f,t,1.1,lp,5)},
+ /* microfoni: una voce che dice «ah» (formanti) */
+ voce:function(f,t,v){var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*1.6,t+.06);g.gain.exponentialRampToValueAtTime(.0001,t+.8);dest(g,1);var src=ctx.createGain();[[730,6,1],[1090,8,.5],[2440,10,.25]].forEach(function(fm){var b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=fm[0];b.Q.value=fm[1];var bg=ctx.createGain();bg.gain.value=fm[2];src.connect(b);b.connect(bg);bg.connect(g)});var o=osc('sawtooth',f,t,.85,src),lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=5;lg.gain.value=f*.01;lfo.connect(lg);lg.connect(o.frequency);lfo.start(t+.15);lfo.stop(t+.9)},
+ /* audio/PA: basso profondo da cassa, con un'armonica per sentirlo anche dal telefono */
+ basso:function(f,t,v){var g=env(t,.006,.9,v*1.1);dest(g,0);osc('sine',f,t,.9,g);var g2=env(t,.006,.5,v*.35);dest(g2,1);osc('triangle',f*2,t,.5,g2);rumore(t,.02,v*.2,'lowpass',900,.7,0)},
+ /* luci: campanella luminosa */
+ campana:function(f,t,v){[[1,1,1.8],[2.76,.4,1],[5.4,.2,.6],[8.9,.08,.35]].forEach(function(h){var g=env(t,.002,h[2],v*.55*h[1]);dest(g,1);osc('sine',f*h[0],t,h[2],g)})},
+ /* marimba: legno, per accessori ed editoria */
+ marimba:function(f,t,v){var g=env(t,.002,.5,v);dest(g,1);osc('sine',f,t,.5,g);var g2=env(t,.001,.08,v*.4);dest(g2,1);osc('sine',f*4,t,.08,g2)}
+};
+/* volume di ogni strumento, così le categorie suonano tutte alla stessa altezza */
+var LIV={chitarra:1.4,piano:1.1,rhodes:1.15,tamburo:1.5,fiato:.85,arco:.9,voce:1.9,basso:1.2,campana:1.45,marimba:1.8};
+/* nota = frequenza di una nota MIDI */
+var hz=function(m){return 440*Math.pow(2,(m-69)/12)};
+/* categoria → [strumento, nota]. Note della pentatonica di Do (Do Re Mi Sol La) */
+var CAT=[[/chitarr|bass/,'chitarra',52],[/pianofort|tastier|synth/,'piano',60],[/home.?record|studio|interfacc/,'rhodes',62],[/batter|percuss/,'tamburo',43],
+ [/fiato|sax|tromb|flaut/,'fiato',79],[/arco|violin|viol|cello/,'arco',57],[/microfon/,'voce',57],[/audio|\bpa\b|cass|amplific|mixer/,'basso',36],
+ [/luci|palc/,'campana',81],[/editor|libr|spartit|metod/,'marimba',72],[/accessor/,'marimba',67]];
+function perCat(s){s=String(s||'').toLowerCase();for(var i=0;i<CAT.length;i++)if(CAT[i][0].test(s))return CAT[i];
+ var PS=[60,62,64,67,69,72],h=0;for(i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return [null,'marimba',PS[Math.abs(h)%PS.length]]}
+/* ---- i suoni del sito ---- */
+var SUONI={
+ clic:function(t){rumore(t,.018,.3,'bandpass',4200,1.4,0);var g=env(t,.001,.03,.08);dest(g,0);osc('sine',1900,t,.03,g)},
+ carrello:function(t){STR.marimba(hz(76),t,.3);STR.marimba(hz(81),t+.11,.34);STR.campana(hz(88),t+.11,.12)},
+ togli:function(t){STR.marimba(hz(74),t,.3);STR.marimba(hz(69),t+.1,.28)},
+ preferito:function(t){STR.campana(hz(84),t,.22);STR.campana(hz(91),t+.07,.12)},
+ acceso:function(t){[60,67,72].forEach(function(m,i){STR.piano(hz(m),t+i*.09,.28)})},
+ /* accordo finale: Do maggiore 9 arpeggiato, piano + campane + basso */
+ acquisto:function(t){STR.basso(hz(36),t,.5);[48,55,60,64,67,71,74].forEach(function(m,i){STR.piano(hz(m),t+i*.07,.26)});[79,84].forEach(function(m,i){STR.campana(hz(m),t+.5+i*.12,.16)})}
+};
+function suona(nome,arg,vol,soloAttivo){var c=pronto(soloAttivo);if(!c)return;var t=c.currentTime+.01;
+ if(nome==='cat'){var x=perCat(arg);STR[x[1]](hz(x[2]),t,(vol||.35)*(LIV[x[1]]||1));return}if(SUONI[nome])SUONI[nome](t)}
+function acquisto(){if(Date.now()-acqFatto<5000)return;acqFatto=Date.now();suona('acquisto')}
+function imposta(v){on=!!v;try{localStorage.setItem(K,on?'1':'0')}catch(e){}if(on){avvia();try{ctx.resume()}catch(e){}setTimeout(function(){suona('acceso')},40)}else if(ctx){try{ctx.suspend()}catch(e){}}
+ try{dispatchEvent(new CustomEvent('os-suoni',{detail:on}))}catch(e){}}
+/* la categoria di un link: /categoria/slug/ oppure ?cat=… */
+function catDi(el){var a=el.closest&&el.closest('a[href*="/categoria/"],a[href*="cat="],[data-suono-cat]');if(!a)return null;if(a.dataset&&a.dataset.suonoCat)return a.dataset.suonoCat;var h=a.getAttribute('href')||'',m=h.match(/\/categoria\/([^\/?#]+)/)||h.match(/[?&]cat=([^&#]+)/);try{return m?decodeURIComponent(m[1]):null}catch(e){return m?m[1]:null}}
+/* clic: nota della categoria, oppure clic morbido su pulsanti e link (non sul tasto audio, non sui pulsanti che hanno un suono loro) */
+['click','touchend','keydown'].forEach(function(ev){document.addEventListener(ev,function(){if(on&&ctx&&ctx.state!=='running'){try{ctx.resume()}catch(e){}}},true)});
+document.addEventListener('pointerdown',function(e){if(!on)return;
+ var el=e.target;if(!el||!el.closest)return;if(el.closest('[data-suono="no"],.os-suoni,input,textarea,select,.os-add,[aria-label="Aggiungi al carrello"],[aria-label*="referit"]'))return;
+ var c=catDi(el);if(c){suona('cat',c,.4);return}
+ if(el.closest('button,a[href],[role=button],label')){var n=Date.now();if(n-ult<60)return;ult=n;suona('clic')}},true);
+/* passaggio del mouse sulle categorie (solo con mouse, mai su telefono) */
+var hov=function(){try{return matchMedia('(hover: hover) and (pointer: fine)').matches}catch(e){return false}};
+var ultimoEl=null;document.addEventListener('pointerover',function(e){if(!on||e.pointerType!=='mouse'||calmo()||!hov())return;var c=catDi(e.target);if(!c){ultimoEl=null;return}var a=e.target.closest('a,[data-suono-cat]');if(a===ultimoEl)return;ultimoEl=a;var n=Date.now();if(n-ultH<90)return;ultH=n;suona('cat',c,.2,1)},true);
+/* se la scheda va in secondo piano non resta niente acceso */
+document.addEventListener('visibilitychange',function(){if(ctx&&document.hidden){try{ctx.suspend()}catch(e){}}});
+W.osSuoni={acceso:function(){return on},imposta:imposta,cambia:function(){imposta(!on)},suona:suona,acquisto:acquisto,pronto:function(){return !!pronto()}};
+})();</script>
 <script>/* animazione del logo all'apertura dell'app (una volta per apertura) */
 (function(){var d=document.getElementById('os-splash');try{var app=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone||/[?&]app=1/.test(location.search);
  if(!app||sessionStorage.getItem('os-splash')){d.remove();return}sessionStorage.setItem('os-splash','1')}catch(e){d.remove();return}
@@ -584,7 +684,7 @@ function Newsletter(){const [ok,setOk]=useState(false);
 function ClinkBox({cmsg}){const L=CLINK.get();
  return html`${cmsg&&cmsg.err&&html`<p role="alert" class="os-clink-err">${cmsg.err}</p>`}${L&&L.num&&html`<div class="os-clink"><p class="os-clink-t">Carrello preparato per te · ${L.num}</p>${L.msg&&html`<p class="whitespace-pre-line">${L.msg}</p>`}<p class="mt-1 text-zinc-600">${L.fissi?'I prezzi con l’etichetta «riservato» valgono solo per te'+(L.scade?' fino al '+dataIt(L.scade):'')+'.':'I prezzi sono quelli del sito di oggi.'} Puoi cambiare le quantità e aggiungere altri prodotti.</p>${cmsg&&cmsg.nd&&cmsg.nd.length?html`<p class="mt-1 text-amber-700">Ora non disponibili: ${cmsg.nd.join(', ')}.</p>`:''}</div>`}`}
 function Cart({prod,cart,setCart,cmsg,...r}){const [cod,setCod]=useState(''),[ap,setAp]=useState(null),[er,setEr]=useState(false),live=!!GESTIONALE.baseUrl;const rows=Object.entries(cart).filter(([,q])=>q>0).map(([k,q])=>cartRow(prod,k,q)).filter(r=>r&&r.p);
- const tot=rows.reduce((a,r)=>a+r.p.prezzo*r.q,0),chg=(p,d)=>setCart(c=>({...c,[p.sku]:Math.min(p.giacenza,Math.max(0,(c[p.sku]||0)+d))}));
+ const tot=rows.reduce((a,r)=>a+r.p.prezzo*r.q,0),chg=(p,d)=>{osS(d>0?'carrello':'togli');setCart(c=>({...c,[p.sku]:Math.min(p.giacenza,Math.max(0,(c[p.sku]||0)+d))}))};
  const sc=!live&&ap?Math.round(tot*ap.pc)/100:0,fin=tot-sc,sped=fin>=FREE?0:COSTO;
  const msg='Ciao OVERSOUND, vorrei ordinare:\n'+rows.map(r=>`- ${r.q} x ${r.p.nome} (${r.p.sku})`).join('\n')+(ap&&!live?'\nCodice sconto '+ap.cod+': -'+eur(sc):'')+'\nTotale: '+eur(fin+sped);
  if(!rows.length)return html`<div class="mx-auto max-w-3xl py-16 text-center"><${ClinkBox} cmsg=${cmsg&&cmsg.err?cmsg:null}/>${cmsg&&cmsg.wait?html`<p class="text-zinc-600">Carico il carrello che ti abbiamo preparato…</p>`:html`<h1 class="text-2xl font-bold">Il carrello è vuoto</h1><a href="/catalogo" class="mt-2 inline-block font-semibold text-brand">Vai al catalogo</a>`}</div>`;
@@ -632,7 +732,12 @@ function DopoOrdine({email,nome,tel,tok,setTok}){
 /* Pagina «Grazie per l'acquisto» (oversound.it/grazie/): ci arriva il cliente dopo ogni ordine confermato. Indirizzo fisso per le conversioni di Google Ads e Meta. */
 const GRAZIE='/grazie/',GKEY='os-grazie';
 const ssGet=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch(e){return null}},ssSet=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const vaiGrazie=(dati,frag)=>{if(dati)ssSet(GKEY,dati);try{localStorage.setItem('os-cart','{}');localStorage.removeItem('os-clink')}catch(e){}location.href=GRAZIE+(frag||'')};
+/* Suoni del sito (motore in <script> «SUONI DEL SITO»): tasto 🔊 nell'intestazione, spento finché il cliente non lo accende */
+const osS=n=>{try{window.osSuoni&&osSuoni.suona(n)}catch(e){}},osS2=c=>{try{window.osSuoni&&osSuoni.suona('cat',c,.4)}catch(e){}};
+function TastoSuoni(){const S=window.osSuoni;const [on,setOn]=useState(()=>!!(S&&S.acceso()));useEffect(()=>{const f=e=>setOn(!!e.detail);addEventListener('os-suoni',f);return()=>removeEventListener('os-suoni',f)},[]);if(!S)return null;
+ const t=on?'Suoni del negozio accesi: tocca per spegnerli':'Accendi i suoni del negozio';
+ return html`<button type="button" class="os-suoni" aria-pressed=${on?'true':'false'} aria-label=${t} title=${t} onClick=${()=>S.cambia()}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z" fill=${on?'currentColor':'none'}/><g class="os-onde">${on?html`<path d="M15.5 8.5a5 5 0 010 7"/><path d="M18.5 5.5a9 9 0 010 13"/>`:html`<path d="M16 9l5 6M21 9l-5 6"/>`}</g></svg></button>`}
+const vaiGrazie=(dati,frag)=>{if(dati)ssSet(GKEY,dati);try{localStorage.setItem('os-cart','{}');localStorage.removeItem('os-clink')}catch(e){}const S=window.osSuoni;if(S&&S.acceso()&&S.pronto()){S.acquisto();setTimeout(()=>{location.href=GRAZIE+(frag||'')},1300)}else location.href=GRAZIE+(frag||'')};
 function Riepilogo(num){const g=ssGet(GKEY+'-righe');if(!g||!(g.righe||[]).length||(num&&g.numero&&g.numero!==num))return '';
  return html`<div class="os-riep mt-4 rounded-xl bg-zinc-50 p-4 text-left text-sm"><p class="mb-2 font-semibold">Riepilogo dell’ordine</p><ul class="space-y-1">${g.righe.map((r,i)=>html`<li key=${i} class="flex justify-between gap-2"><span>${r.q} × ${r.nome}</span><span class="whitespace-nowrap">${eur(r.prezzo*r.q)}</span></li>`)}</ul>${g.consegna&&html`<div class="mt-2 flex justify-between gap-2 border-t border-zinc-200 pt-2"><span>${g.consegna}</span><span class="whitespace-nowrap">${g.sped?eur(g.sped):'Gratis'}</span></div>`}</div>`}
 function Grazie({ok,email,nome,tel}){
@@ -938,7 +1043,7 @@ function App(){
  const subs=useMemo(()=>prod&&f.cat?[...new Set(prod.filter(p=>p.categoria===f.cat&&p.sub).map(p=>p.sub))].sort((a,b)=>ordCat(a,b,f.cat)):[],[prod,f.cat]),subs2=useMemo(()=>{if(!(prod&&f.cat&&f.sub))return[];const o=(infoCat(f.cat,f.sub).subs2||[]);return[...new Set(prod.filter(p=>p.categoria===f.cat&&p.sub===f.sub&&p.sub2).map(p=>p.sub2))].sort((a,b)=>((o.indexOf(a)+1||1e6)-(o.indexOf(b)+1||1e6))||a.localeCompare(b))},[prod,f.cat,f.sub]);
  const go=patch=>{setF({...f,...patch});vai('/catalogo')};
  const simula=()=>setProd(p=>p.map(x=>x.sku==='CH-002'?{...x,prezzo:699}:x.sku==='TA-002'?{...x,giacenza:5}:x)),
-  onFav=k=>setFavs(a=>a.includes(k)?a.filter(x=>x!==k):[...a,k]),onCart=k=>{const [s0,o0]=String(k).split('##'),p=prod.find(x=>x.sku===s0);if(p&&p.opz&&!o0){vai('/prodotto/'+encodeURIComponent(p.sku));return}const rr=o0?cartRow(prod,k,1):null;setCart(c=>({...c,[k]:Math.min((p||{giacenza:99}).giacenza,(c[k]||0)+1)}));ecom('add_to_cart',[rr?rr.p:p],1);setToast(rr?rr.p.nome:p?p.nome:'Prodotto');clearTimeout(window.__t);window.__t=setTimeout(()=>setToast(null),3500)},onCmp=k=>{const a=cmpR.current;clearTimeout(window.__tc);if(a.includes(k)){setCmp(a.filter(x=>x!==k));setCmpMsg('');return}
+  onFav=k=>{osS(favs.includes(k)?'togli':'preferito');setFavs(a=>a.includes(k)?a.filter(x=>x!==k):[...a,k])},onCart=k=>{const [s0,o0]=String(k).split('##'),p=prod.find(x=>x.sku===s0);if(p&&p.opz&&!o0){vai('/prodotto/'+encodeURIComponent(p.sku));return}const rr=o0?cartRow(prod,k,1):null;setCart(c=>({...c,[k]:Math.min((p||{giacenza:99}).giacenza,(c[k]||0)+1)}));osS('carrello');ecom('add_to_cart',[rr?rr.p:p],1);setToast(rr?rr.p.nome:p?p.nome:'Prodotto');clearTimeout(window.__t);window.__t=setTimeout(()=>setToast(null),3500)},onCmp=k=>{const a=cmpR.current;clearTimeout(window.__tc);if(a.includes(k)){setCmp(a.filter(x=>x!==k));setCmpMsg('');return}
    if(a.length>=CMP_MAX){setCmpMsg('Puoi confrontare al massimo '+CMP_MAX+' prodotti: togline uno.');window.__tc=setTimeout(()=>setCmpMsg(''),4000);return}setCmp([...a,k]);setCmpMsg('')},sh={favs,onFav,onCart,cmp,onCmp},opzS=p=>p&&p.opz?(p.opz.valori||[]).find(v=>v.id===osel[p.sku])||null:null,addPr=pr=>pr.opz?(opzS(pr)?onCart(pr.sku+'##'+opzS(pr).id):setOsel(o=>({...o,['!'+pr.sku]:1}))):onCart(pr.sku);
  const down=err&&!!GESTIONALE.baseUrl&&!DEMO_MODE,ok=prod&&!down;
  const base=useMemo(()=>{if(!prod)return[];const q=f.q.trim().toLowerCase();return prod.filter(p=>(!f.cat||p.categoria===f.cat)&&(!f.sub||p.sub===f.sub)&&(!f.sub2||p.sub2===f.sub2)&&(!q||(p.nome+' '+p.marca+' '+p.sku).toLowerCase().includes(q)))},[prod,f.cat,f.sub,f.sub2,f.q]);
@@ -987,9 +1092,9 @@ function App(){
    <div class="os-search relative order-3 flex w-full items-center gap-2 rounded-full border border-zinc-300 px-4 focus-within:border-brand md:order-none md:w-auto md:flex-1"><${Ic} d=${P.search} s=${18} c="text-zinc-500"/>
     <input aria-label="Cerca prodotti" value=${f.q} onInput=${e=>setF({...f,q:e.target.value})} onFocus=${()=>setSug(true)} onBlur=${()=>setTimeout(()=>setSug(false),200)} onKeyDown=${e=>{if(e.key==='Enter'){vai('/catalogo');setSug(false)}}} placeholder="Cerca strumenti, marchi, accessori…" class="w-full bg-transparent py-2 text-sm outline-none"/>
     ${sug&&f.q.trim().length>1&&html`<ul class="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl">${prod?prod.filter(p=>(p.nome+p.marca).toLowerCase().includes(f.q.trim().toLowerCase())).slice(0,5).map(p=>html`<li key=${p.sku}><a href=${'/prodotto/'+encodeURIComponent(p.sku)} class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50"><span class="truncate">${p.nome}</span><strong>${eur(p.prezzo)}</strong></a></li>`):null}<li><a href="/catalogo" class="block border-t border-zinc-100 px-4 py-2.5 text-sm font-semibold text-brand">Vedi tutti i risultati</a></li></ul>`}</div>
-   <nav class="ml-auto flex items-center gap-1">${[[P.cart,'Carrello',nCart,'/carrello'],[P.heart,'Preferiti',favs.length,'/preferiti'],[P.user,'Account',0,'/account']].map(([d,l,n,u])=>html`<a href=${u} key=${l} aria-label=${l} class="relative rounded-full p-2 hover:bg-zinc-100"><${Ic} d=${d} s=${22}/>${n>0&&html`<span class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">${n}</span>`}</a>`)}</nav></div>
+   <nav class="ml-auto flex items-center gap-1"><${TastoSuoni}/>${[[P.cart,'Carrello',nCart,'/carrello'],[P.heart,'Preferiti',favs.length,'/preferiti'],[P.user,'Account',0,'/account']].map(([d,l,n,u])=>html`<a href=${u} key=${l} aria-label=${l} class="relative rounded-full p-2 hover:bg-zinc-100"><${Ic} d=${d} s=${22}/>${n>0&&html`<span class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">${n}</span>`}</a>`)}</nav></div>
   <div class="flex gap-2 overflow-x-auto pb-3">
-   <select aria-label="Categoria" class=${sel} value=${f.cat} onChange=${e=>go({cat:e.target.value,sub:'',sub2:'',car:{}})}><option value="">Categorie</option>${CATS.map(c=>html`<option key=${c[0]} value=${c[0]}>${c[1]}</option>`)}</select>
+   <select aria-label="Categoria" class=${sel} value=${f.cat} onChange=${e=>{if(e.target.value)osS2(e.target.value);go({cat:e.target.value,sub:'',sub2:'',car:{}})}}><option value="">Categorie</option>${CATS.map(c=>html`<option key=${c[0]} value=${c[0]}>${c[1]}</option>`)}</select>
    <a href="/catalogo?stato=usato" class="shrink-0 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold hover:border-brand">Usato garantito</a><a href="/catalogo?filtri=1" class="shrink-0 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold hover:border-brand">Filtri${nFiltri(f)?' ('+nFiltri(f)+')':''}</a><a href="/consigli" class="os-aiuto shrink-0 rounded-full bg-zinc-950 px-3 py-1.5 text-sm font-semibold text-white"><span class="os-spark" aria-hidden="true">✦</span> Aiutami a scegliere</a></div></div></header>
  <main class="mx-auto min-h-[60vh] max-w-6xl px-4 py-6">
   ${prod&&down&&html`<div class="mx-auto max-w-xl py-16 text-center"><h1 class="text-2xl font-black">Il negozio non è raggiungibile</h1><p class="mt-2 text-zinc-600">Stiamo avendo un problema momentaneo. Riprova tra qualche istante, oppure scrivici su WhatsApp.</p><div class="mt-5 flex flex-wrap justify-center gap-3"><button onClick=${load} class="rounded-full bg-brand px-6 py-3 font-semibold text-white">Riprova</button><a href=${wa('Ciao OVERSOUND, il sito non si apre.')} target="_blank" rel="noreferrer" class="rounded-full border border-brand px-6 py-3 font-semibold text-brand">Scrivici su WhatsApp</a></div></div>`}
@@ -1077,7 +1182,7 @@ const traccia=(ev,d={})=>{if(DEMO_MODE)return;const c=window.osConsenso||{},st=!
 const ecom=(ev,ps,q)=>{if(DEMO_MODE)return;try{const it=(ps||[]).map((p,i)=>p&&({item_id:String(p.sku),item_name:p.nome,price:+p.prezzo||0,quantity:Array.isArray(q)?q[i]||1:q||1})).filter(Boolean);if(!it.length)return;const v=+it.reduce((a,x)=>a+x.price*x.quantity,0).toFixed(2);
  if(typeof window.gtag==='function')gtag('event',ev,{currency:'EUR',value:v,items:it});const c=window.osConsenso||{};
  if(c.marketing&&typeof window.fbq==='function')fbq('track',{view_item:'ViewContent',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout'}[ev],{value:v,currency:'EUR',content_ids:it.map(x=>x.item_id),content_type:'product'})}catch(e){}};
-const acquisto=(num,tot,righe)=>{if(!num)return;try{const f=JSON.parse(localStorage.getItem('os-conv')||'[]');if(f.includes(String(num)))return;localStorage.setItem('os-conv',JSON.stringify([String(num),...f].slice(0,30)))}catch(e){}
+const acquisto=(num,tot,righe)=>{if(!num)return;try{const f=JSON.parse(localStorage.getItem('os-conv')||'[]');if(f.includes(String(num)))return;window.osSuoni&&osSuoni.acquisto();localStorage.setItem('os-conv',JSON.stringify([String(num),...f].slice(0,30)))}catch(e){}
  traccia('acquisto',{transaction_id:String(num),value:+(+tot||0).toFixed(2),currency:'EUR',items:righe||[]})};
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button)return;const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;const t=a.getAttribute('href')||'';
  if(/^(https:\/\/(wa\.me|api\.whatsapp\.com)\/|tel:|mailto:)/.test(t)){traccia('contatto',{metodo:t.startsWith('tel:')?'telefono':t.startsWith('mailto:')?'email':'whatsapp'});return}
