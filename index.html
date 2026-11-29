@@ -355,7 +355,7 @@ var STR={
  marimba:function(f,t,v){var g=env(t,.002,.5,v);dest(g,1);osc('sine',f,t,.5,g);var g2=env(t,.001,.08,v*.4);dest(g2,1);osc('sine',f*4,t,.08,g2)}
 };
 /* volume di ogni strumento, così le categorie suonano tutte alla stessa altezza */
-var LIV={chitarra:1.4,piano:1.1,rhodes:1.15,tamburo:1.5,fiato:.85,arco:.9,voce:1.9,basso:1.2,campana:1.45,marimba:1.8};
+var LIV={chitarra:1.4,piano:1.1,rhodes:1.15,tamburo:1.5,fiato:.85,arco:.9,voce:1.9,basso:1.2,campana:1.1,marimba:1.8};
 /* nota = frequenza di una nota MIDI */
 var hz=function(m){return 440*Math.pow(2,(m-69)/12)};
 /* categoria → [strumento, nota]. Note della pentatonica di Do (Do Re Mi Sol La) */
@@ -364,6 +364,26 @@ var CAT=[[/chitarr|bass/,'chitarra',52],[/pianofort|tastier|synth/,'piano',60],[
  [/luci|palc/,'campana',81],[/editor|libr|spartit|metod/,'marimba',72],[/accessor/,'marimba',67]];
 function perCat(s){s=String(s||'').toLowerCase();for(var i=0;i<CAT.length;i++)if(CAT[i][0].test(s))return CAT[i];
  var PS=[60,62,64,67,69,72],h=0;for(i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return [null,'marimba',PS[Math.abs(h)%PS.length]]}
+
+/* ---- SOTTOFONDO (atmosfera) ----
+ Un pad lentissimo e bassissimo. Ogni categoria ha la sua nota fondamentale e il suo accordo: cambiando pagina
+ le voci scivolano piano verso il nuovo accordo. Dopo l'acquisto invece suona un accordo maggiore (evento) sulla stessa fondamentale. */
+var ACC={maj9:[0,7,11,14,16],m9:[0,7,10,14,15],sus:[0,7,12,14,19]};
+var AMB={chitarra:[4,'m9'],piano:[0,'maj9'],rhodes:[2,'m9'],tamburo:[7,'sus'],fiato:[5,'maj9'],arco:[9,'m9'],voce:[3,'maj9'],basso:[10,'sus'],campana:[8,'maj9'],editoria:[1,'maj9'],accessori:[11,'m9']};
+var tono=[0,'maj9'],pad=null,padCat=null;
+function tonoDi(c){if(!c)return [0,'maj9'];var x=perCat(c),s=String(c).toLowerCase();if(/editor|libr|spartit|metod/.test(s))return AMB.editoria;if(/accessor/.test(s))return AMB.accessori;if(x[0])return AMB[x[1]]||[0,'maj9'];return [x[2]%12,['maj9','m9','sus'][x[2]%3]]}
+function noteAcc(tn,base){return ACC[tn[1]].map(function(iv){return base+tn[0]+iv})}
+function padAvvia(){if(pad||!ctx)return;var t=ctx.currentTime;var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.032,t+4);
+ var lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=650;lp.Q.value=.7;var lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=.05;lg.gain.value=250;lfo.connect(lg);lg.connect(lp.frequency);lfo.start(t);
+ lp.connect(g);g.connect(out);g.connect(wet);var n=noteAcc(tono,36),vv=[];
+ /* fondamentale: sinusoide profonda */
+ var r=ctx.createOscillator(),rg=ctx.createGain();r.type='sine';r.frequency.value=hz(n[0]);rg.gain.value=.9;r.connect(rg);rg.connect(g);r.start(t);vv.push([r,0]);
+ /* accordo: coppie di triangoli leggermente stonati tra loro (effetto coro) */
+ n.forEach(function(m,i){[-6,6].forEach(function(det){var o=ctx.createOscillator(),og=ctx.createGain();o.type=i===0?'triangle':'triangle';o.frequency.value=hz(m+12);o.detune.value=det;og.gain.value=i===0?.35:.22;o.connect(og);og.connect(lp);o.start(t);vv.push([o,i,12])})});
+ pad={g:g,v:vv,lfo:lfo}}
+function padTono(){if(!pad)return;var t=ctx.currentTime,n=noteAcc(tono,36);pad.v.forEach(function(x){x[0].frequency.setTargetAtTime(hz(n[x[1]]+(x[2]||0)),t,.9)})}
+function padFerma(){if(!pad)return;var p=pad;pad=null;var t=ctx.currentTime;p.g.gain.cancelScheduledValues(t);p.g.gain.setTargetAtTime(0,t,.25);setTimeout(function(){p.v.forEach(function(x){try{x[0].stop()}catch(e){}});try{p.lfo.stop()}catch(e){}},1500)}
+function ambiente(c){padCat=c||'';tono=tonoDi(padCat);if(on&&ctx&&ctx.state==='running'){padAvvia();padTono()}}
 /* ---- i suoni del sito ---- */
 var SUONI={
  clic:function(t){rumore(t,.018,.3,'bandpass',4200,1.4,0);var g=env(t,.001,.03,.08);dest(g,0);osc('sine',1900,t,.03,g)},
@@ -372,17 +392,18 @@ var SUONI={
  preferito:function(t){STR.campana(hz(84),t,.22);STR.campana(hz(91),t+.07,.12)},
  acceso:function(t){[60,67,72].forEach(function(m,i){STR.piano(hz(m),t+i*.09,.28)})},
  /* accordo finale: Do maggiore 9 arpeggiato, piano + campane + basso */
- acquisto:function(t){STR.basso(hz(36),t,.5);[48,55,60,64,67,71,74].forEach(function(m,i){STR.piano(hz(m),t+i*.07,.26)});[79,84].forEach(function(m,i){STR.campana(hz(m),t+.5+i*.12,.16)})}
+ acquisto:function(t){/* accordo MAGGIORE pieno sulla fondamentale del momento: un evento, non il sottofondo */var r=48+tono[0];STR.basso(hz(r-12),t,.5);[0,7,12,16,19,24,28].forEach(function(iv,i){STR.piano(hz(r+iv),t+i*.07,.26)});[31,36].forEach(function(iv,i){STR.campana(hz(r+iv),t+.5+i*.12,.16)})}
 };
 function suona(nome,arg,vol,soloAttivo){var c=pronto(soloAttivo);if(!c)return;var t=c.currentTime+.01;
  if(nome==='cat'){var x=perCat(arg);STR[x[1]](hz(x[2]),t,(vol||.35)*(LIV[x[1]]||1));return}if(SUONI[nome])SUONI[nome](t)}
 function acquisto(){if(Date.now()-acqFatto<5000)return;acqFatto=Date.now();suona('acquisto')}
-function imposta(v){on=!!v;try{localStorage.setItem(K,on?'1':'0')}catch(e){}if(on){avvia();try{ctx.resume()}catch(e){}setTimeout(function(){suona('acceso')},40)}else if(ctx){try{ctx.suspend()}catch(e){}}
+function imposta(v){on=!!v;try{localStorage.setItem(K,on?'1':'0')}catch(e){}if(on){avvia();try{ctx.resume()}catch(e){}setTimeout(function(){suona('acceso');if(ctx.state==='running')padAvvia(),padTono()},40)}else if(ctx){padFerma();setTimeout(function(){if(!on)try{ctx.suspend()}catch(e){}},1200)}
  try{dispatchEvent(new CustomEvent('os-suoni',{detail:on}))}catch(e){}}
 /* la categoria di un link: /categoria/slug/ oppure ?cat=… */
 function catDi(el){var a=el.closest&&el.closest('a[href*="/categoria/"],a[href*="cat="],[data-suono-cat]');if(!a)return null;if(a.dataset&&a.dataset.suonoCat)return a.dataset.suonoCat;var h=a.getAttribute('href')||'',m=h.match(/\/categoria\/([^\/?#]+)/)||h.match(/[?&]cat=([^&#]+)/);try{return m?decodeURIComponent(m[1]):null}catch(e){return m?m[1]:null}}
 /* clic: nota della categoria, oppure clic morbido su pulsanti e link (non sul tasto audio, non sui pulsanti che hanno un suono loro) */
-['click','touchend','keydown'].forEach(function(ev){document.addEventListener(ev,function(){if(on&&ctx&&ctx.state!=='running'){try{ctx.resume()}catch(e){}}},true)});
+function sblocca(){if(!on)return;var c=avvia();if(!c)return;var f=function(){if(on&&!document.hidden){padAvvia();padTono()}};if(c.state!=='running'){try{c.resume().then(f)}catch(e){}}else f()}
+['pointerdown','click','touchend','keydown'].forEach(function(ev){document.addEventListener(ev,sblocca,true)});
 document.addEventListener('pointerdown',function(e){if(!on)return;
  var el=e.target;if(!el||!el.closest)return;if(el.closest('[data-suono="no"],.os-suoni,input,textarea,select,.os-add,[aria-label="Aggiungi al carrello"],[aria-label*="referit"]'))return;
  var c=catDi(el);if(c){suona('cat',c,.4);return}
@@ -392,7 +413,7 @@ var hov=function(){try{return matchMedia('(hover: hover) and (pointer: fine)').m
 var ultimoEl=null;document.addEventListener('pointerover',function(e){if(!on||e.pointerType!=='mouse'||calmo()||!hov())return;var c=catDi(e.target);if(!c){ultimoEl=null;return}var a=e.target.closest('a,[data-suono-cat]');if(a===ultimoEl)return;ultimoEl=a;var n=Date.now();if(n-ultH<90)return;ultH=n;suona('cat',c,.2,1)},true);
 /* se la scheda va in secondo piano non resta niente acceso */
 document.addEventListener('visibilitychange',function(){if(ctx&&document.hidden){try{ctx.suspend()}catch(e){}}});
-W.osSuoni={acceso:function(){return on},imposta:imposta,cambia:function(){imposta(!on)},suona:suona,acquisto:acquisto,pronto:function(){return !!pronto()}};
+W.osSuoni={ambiente:ambiente,acceso:function(){return on},imposta:imposta,cambia:function(){imposta(!on)},suona:suona,acquisto:acquisto,pronto:function(){return !!pronto()}};
 })();</script>
 <script>/* animazione del logo all'apertura dell'app (una volta per apertura) */
 (function(){var d=document.getElementById('os-splash');try{var app=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone||/[?&]app=1/.test(location.search);
@@ -1059,6 +1080,7 @@ function App(){
  const marche=[...new Set((prod||DEMO).map(p=>p.marca).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),sel='rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm';
  const sl=SLIDES.find(x=>x.id===arg),pr=prod&&(prod.find(x=>x.sku===arg)||prod.find(x=>x.slug===arg)),[det,setDet]=useState(null),[fi,setFi]=useState(0);
  useEffect(()=>{if(page==='prodotto'&&pr)ecom('view_item',[pr],1)},[page,pr&&pr.sku]);
+ useEffect(()=>{try{window.osSuoni&&osSuoni.ambiente(page==='prodotto'&&pr?pr.categoria:page==='catalogo'?f.cat:'')}catch(e){}},[page,pr&&pr.categoria,f.cat]);
  useEffect(()=>{if(!prod)return;if(page==='prodotto'&&pr&&pr.sku!==arg)return vai('/prodotto/'+encodeURIComponent(pr.sku),true);
   if(page==='prodotto'&&pr&&pr.slug&&location.pathname!=='/prodotto/'+pr.slug+'/')try{history.replaceState({h},'','/prodotto/'+pr.slug+'/'+location.search)}catch(e){}
   if(page==='categoria'){const c=CATS.find(c=>slugCat(c[0])===arg);vai(c?'/catalogo?cat='+encodeURIComponent(c[0]):'/catalogo',true)}},[h,prod]);
