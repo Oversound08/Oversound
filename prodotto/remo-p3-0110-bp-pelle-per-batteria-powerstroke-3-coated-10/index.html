@@ -312,13 +312,14 @@ html.splash-on,html.splash-on body{overflow:hidden}
 </style>
 <script>/* ===== SUONI DEL SITO (sound design) =====
  Tutti i suoni sono generati qui con Web Audio: nessun file da scaricare, niente audio protetto.
- Spenti finché il cliente non tocca il tasto 🔊 nell'intestazione; la scelta resta in localStorage «os-suoni».
+ Attivi di default: il cliente li spegne con il tasto 🔊 nell'intestazione e la scelta resta in localStorage «os-suoni» (0 = spenti).
  Ogni categoria ha il suo strumento e la sua nota (tutte nella scala pentatonica di Do, così stanno bene insieme):
  si sentono passando col mouse sulle categorie e toccandole. Clic morbido su pulsanti e link, due note che salgono
  per «aggiungi al carrello», un accordo pieno quando l'ordine è confermato. */
 (function(){
 var W=window,K='os-suoni',ctx=null,out=null,wet=null,on=false,ult=0,ultH=0,acqFatto=0,noise=null,ksCache={};
-try{on=localStorage.getItem(K)==='1'}catch(e){}
+/* attivi di default (scelta del titolare): spenti solo se il cliente li ha spenti con il tasto. Il browser li fa partire al primo tocco/clic */
+on=true;try{on=localStorage.getItem(K)!=='0'}catch(e){}
 var calmo=function(){try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
 function avvia(){if(ctx)return ctx;var AC=W.AudioContext||W.webkitAudioContext;if(!AC)return null;
  try{ctx=new AC({latencyHint:'interactive'})}catch(e){try{ctx=new AC()}catch(e2){return null}}
@@ -779,7 +780,7 @@ function DopoOrdine({email,nome,tel,tok,setTok}){
 /* Pagina «Grazie per l'acquisto» (oversound.it/grazie/): ci arriva il cliente dopo ogni ordine confermato. Indirizzo fisso per le conversioni di Google Ads e Meta. */
 const GRAZIE='/grazie/',GKEY='os-grazie';
 const ssGet=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch(e){return null}},ssSet=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-/* Suoni del sito (motore in <script> «SUONI DEL SITO»): tasto 🔊 nell'intestazione, spento finché il cliente non lo accende */
+/* Suoni del sito (motore in <script> «SUONI DEL SITO»): tasto 🔊 nell'intestazione, acceso di default, il cliente può spegnerlo */
 const osS=n=>{try{window.osSuoni&&osSuoni.suona(n)}catch(e){}},osS2=c=>{try{window.osSuoni&&osSuoni.suona('cat',c,.4)}catch(e){}};
 function TastoSuoni(){const S=window.osSuoni;const [on,setOn]=useState(()=>!!(S&&S.acceso()));useEffect(()=>{const f=e=>setOn(!!e.detail);addEventListener('os-suoni',f);return()=>removeEventListener('os-suoni',f)},[]);if(!S)return null;
  const t=on?'Suoni del negozio accesi: tocca per spegnerli':'Accendi i suoni del negozio';
