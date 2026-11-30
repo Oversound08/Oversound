@@ -309,6 +309,21 @@ html.splash-on,html.splash-on body{overflow:hidden}
 .os-asc-i{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.os-asc-t{font-size:.875rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.os-asc-i small{color:#71717a;font-size:.75rem}
 .os-asc-p{width:100%;accent-color:#e10600;height:16px}
 </style>
+<style id="liste">/* LISTE: pagina oversound.it/lista/<nome>/ (selezione di prodotti come un volantino) */
+.os-lista-top{margin-bottom:1.25rem;border-radius:1.25rem;background:#111;color:#fff;padding:1.4rem 1.25rem;position:relative;overflow:hidden}
+.os-lista-top::after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;background:#e10600;opacity:.9}
+.os-lista-top>*{position:relative;z-index:1}
+.os-lista-eti{font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.os-lista-tit{margin-top:.25rem;font-size:1.6rem;line-height:1.2;font-weight:800;max-width:36rem}
+.os-lista-txt{margin-top:.5rem;color:rgba(255,255,255,.85);max-width:36rem}
+.os-lista-cd{margin-top:1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;font-weight:700}
+.os-lista-cd b{display:inline-flex;flex-direction:column;align-items:center;min-width:3.2rem;border-radius:.75rem;background:#fff;color:#111;padding:.35rem .4rem;font-size:1.25rem;line-height:1.1}
+.os-lista-cd b small{font-size:.65rem;font-weight:600;color:#71717a;text-transform:uppercase}
+.os-lista-az{margin-top:1.5rem;display:flex;flex-wrap:wrap;gap:.75rem}
+.os-lista-az a{display:inline-flex;align-items:center;gap:.5rem;border-radius:9999px;padding:.65rem 1.25rem;font-weight:600;border:1px solid #e4e4e7}
+.os-lista-az a.wa{background:#25d366;border-color:#25d366;color:#fff}
+.os-lista-vuota{border-radius:.75rem;background:#fafafa;padding:2rem;text-align:center;color:#52525b}
+</style>
 <script>try{localStorage.removeItem('os-suoni')}catch(e){}</script>
 <script>/* animazione del logo all'apertura dell'app (una volta per apertura) */
 (function(){var d=document.getElementById('os-splash');try{var app=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone||/[?&]app=1/.test(location.search);
@@ -391,6 +406,12 @@ const SLIDES=[
  {id:'service',t:'Service audio video luci',x:'Allestimenti per eventi, concerti e feste.',cta:'Richiedi informazioni',tipo:'video',g:'#18181b,#ff2a1f',link:'/servizio/service'},
  {id:'pianoforte',t:'Trasporto e accordatura pianoforte',x:'Spostamenti in sicurezza e accordatura professionale.',cta:'Scopri il servizio',tipo:'foto',g:'#09090b,#e10600',link:'/servizio/pianoforte'},
  {id:'riparazioni',t:'Riparazione strumenti e apparecchiature',x:'Chitarre, casse, mixer e luci: diagnosi e preventivo.',cta:'Scopri le riparazioni',tipo:'foto',g:'#3f3f46,#b80500',link:'/servizio/riparazioni'}];
+/* LISTE (come dei volantini): una selezione di prodotti del catalogo con un suo indirizzo da mandare ai clienti, oversound.it/lista/<nome>/ .
+   codici = codici prodotto del gestionale, nell'ordine in cui compaiono. scade (facoltativo) = 'AAAA-MM-GGTHH:MM:00+01:00' (ora di Roma) mostra il conto alla rovescia; finito il tempo sparisce e la lista resta visibile.
+   Prezzi, foto e disponibilità arrivano sempre dal gestionale. Lista al volo senza modificare il sito: /lista/?p=00182,00179&t=Titolo */
+const LISTE={
+ 'pianoforte-natale':{titolo:'Il pianoforte digitale per Natale',testo:'Yamaha P-45 da solo, con il suo mobile L85 o tutto insieme in bundle: scegli quello che fa per te.',codici:['00182','00179','00178'],scade:'2026-11-30T23:59:00+01:00'}
+};
 const SERV=[{id:'service',t:'Service Audio Video Luci',s:'Impianti audio, luci e video per eventi, concerti e feste, con tecnici e trasporto.',
  d:['Casse, mixer e microfoni per ogni evento','Illuminazione scenica e controller','Videoproiezione e led wall su richiesta','Montaggio, assistenza e smontaggio'],
  e:['Casse attive e subwoofer','Mixer digitali e analogici','Microfoni cablati e radio','Teste mobili, par e barre LED','Fumo, americane e strutture','Proiettori e schermi'],
@@ -483,6 +504,16 @@ function Confronta({prod,cmp,setCmp,onCmp,onCart,rev}){
 
 const Grid=({items,...r})=>items.length?html`<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">${items.map(p=>html`<${Card} key=${p.sku} p=${p} fav=${r.favs.includes(p.sku)} onFav=${r.onFav} onCart=${r.onCart} cmp=${!!r.cmp&&r.cmp.includes(p.sku)} onCmp=${r.onCmp}/>`)}</div>`
  :html`<p class="rounded-xl bg-zinc-50 p-8 text-center text-zinc-600">Nessun prodotto trovato. Prova a cambiare o azzerare i filtri.</p>`;
+const listaDa=(arg,params)=>{if(arg)return Object.prototype.hasOwnProperty.call(LISTE,arg)?LISTE[arg]:null;
+ const c=(params.get('p')||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,40);return c.length?{titolo:(params.get('t')||'Prodotti selezionati per te').slice(0,90),testo:'',codici:c}:null};
+const ContoRovescia=({al})=>{const fine=new Date(al).getTime(),[ora,setOra]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setOra(Date.now()),1000);return()=>clearInterval(t)},[]);
+ if(!fine)return null;const d=Math.max(0,fine-ora);if(!d)return null;const z=n=>String(n).padStart(2,'0');
+ return html`<div class="os-lista-cd" role="timer"><span>L’offerta scade tra</span>${[[Math.floor(d/864e5),'giorni'],[z(Math.floor(d/36e5)%24),'ore'],[z(Math.floor(d/6e4)%60),'min'],[z(Math.floor(d/1e3)%60),'sec']].map(([v,l])=>html`<b key=${l}>${v}<small>${l}</small></b>`)}</div>`};
+const Lista=({L,prod,...r})=>{if(!L)return html`<p class="os-lista-vuota">Questa selezione non esiste più. <a href="/catalogo" class="font-semibold text-brand">Guarda il catalogo</a></p>`;
+ const items=L.codici.map(k=>prod.find(p=>p.sku===k||p.slug===k)).filter(Boolean);
+ return html`<div class="os-lista-top"><p class="os-lista-eti">Selezione OVERSOUND</p><h1 class="os-lista-tit">${L.titolo}</h1>${L.testo&&html`<p class="os-lista-txt">${L.testo}</p>`}${L.scade&&html`<${ContoRovescia} al=${L.scade}/>`}</div>
+  ${items.length?html`<${Grid} items=${items} ...${r}/>`:html`<p class="os-lista-vuota">I prodotti di questa selezione non sono più disponibili. <a href="/catalogo" class="font-semibold text-brand">Guarda il catalogo</a></p>`}
+  <div class="os-lista-az"><a class="wa" href=${'https://wa.me/?text='+encodeURIComponent(L.titolo+' su OVERSOUND '+location.href)} target="_blank" rel="noreferrer"><${Ic} d=${P.wa} s=${18}/>Condividi su WhatsApp</a><a href="/catalogo">Vedi tutto il catalogo</a></div>`};
 
 /* trascinamento col dito (o col mouse) a destra e a sinistra */
 function useSwipe(onPrev,onNext){const r=React.useRef(null);
@@ -1001,9 +1032,9 @@ function App(){
    if(!ld){ld=document.createElement('script');ld.type='application/ld+json';ld.id='ld-prodotto';document.head.appendChild(ld)}ld.textContent=JSON.stringify(j)}
   else if(page==='catalogo'&&f.cat){document.title=f.cat+' – negozio e vendita online | OVERSOUND';if(m)m.setAttribute('content',f.cat+' da OVERSOUND, negozio di strumenti musicali. Spedizione in Italia o ritiro in negozio.');if(ld)ld.remove();canon('https://oversound.it'+urlCat(f.cat))}
   else{const sv=page==='servizio'&&SERV.find(x=>x.id===arg),pg=page==='info'&&(PAGINE.find(x=>x.slug===arg)||(INFO[arg]?{titolo:INFO[arg][0]}:null)),
-    NOMI={catalogo:'Catalogo',carrello:'Carrello',cassa:'Completa l’ordine',preferiti:'Preferiti',account:'Il tuo account',consigli:'Aiutami a scegliere',ordine:'Il tuo ordine',grazie:'Grazie per l’acquisto',confronta:'Confronta prodotti',novita:sl&&sl.t},t=sv?sv.t:pg?pg.titolo:NOMI[page];
+    NOMI={catalogo:'Catalogo',carrello:'Carrello',cassa:'Completa l’ordine',preferiti:'Preferiti',account:'Il tuo account',consigli:'Aiutami a scegliere',ordine:'Il tuo ordine',grazie:'Grazie per l’acquisto',confronta:'Confronta prodotti',novita:sl&&sl.t,lista:(listaDa(arg,params)||{}).titolo||'Selezione'},t=sv?sv.t:pg?pg.titolo:NOMI[page];
     document.title=t?t+' | OVERSOUND':T0;if(m)m.setAttribute('content',sv?sv.s:D0);if(ld)ld.remove();canon('https://oversound.it'+(t?toUrl(path):'/'))}
-  const rb=document.querySelector('meta[name=robots]');if(rb)rb.setAttribute('content',['carrello','cassa','account','ordine','preferiti','grazie','confronta'].includes(page)?'noindex,follow':'index,follow')},[page,arg,pr,det,f.cat,prod]);
+  const rb=document.querySelector('meta[name=robots]');if(rb)rb.setAttribute('content',['carrello','cassa','account','ordine','preferiti','grazie','confronta','lista'].includes(page)?'noindex,follow':'index,follow')},[page,arg,pr,det,f.cat,prod]);
  useEffect(()=>{if(!prod||document.getElementById('ld-negozio-fisso'))return;let x=document.getElementById('ld-negozio');if(!x){x=document.createElement('script');x.type='application/ld+json';x.id='ld-negozio';document.head.appendChild(x)}
   const a=AZIENDA,j={'@context':'https://schema.org','@type':'MusicStore',name:'OVERSOUND',url:'https://oversound.it/',logo:'https://oversound.it/icone/app-512.png',image:'https://oversound.it/icone/logo.webp'};
   if(a.indirizzo&&!/esempio/i.test(a.indirizzo))j.address=a.indirizzo;if(a.email)j.email=a.email;if(a.wa&&a.wa!=='390000000000')j.telephone='+'+String(a.wa).replace(/^\+/,'');if(a.email==='info@oversound.it'&&/esempio/i.test(a.indirizzo||''))delete j.email;
@@ -1061,6 +1092,7 @@ function App(){
    ${det&&det.gratis?"":html`<div class="h-16 md:hidden"></div><div class="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-zinc-200 bg-white px-4 py-3 md:hidden" style=${{paddingBottom:'calc(.75rem + env(safe-area-inset-bottom,0px))'}}><strong class="text-lg">${eur((opzS(pr)||(pr.opz?{prezzo:pr.opz.da}:pr)).prezzo)}</strong><button disabled=${pr.giacenza<1} onClick=${()=>{addPr(pr);if(pr.opz&&!opzS(pr))window.scrollTo({top:0,behavior:'smooth'})}} class="rounded-full bg-brand px-6 py-2.5 font-semibold text-white disabled:bg-zinc-300">${pr.opz&&!opzS(pr)?'Scegli un’opzione':'Aggiungi al carrello'}</button></div>`}`:html`<${NF}/>`)}
   ${ok&&page==='cassa'&&html`<${Cassa} prod=${prod} cart=${cart} setCart=${setCart}/>`}
   ${ok&&page==='carrello'&&html`<${Cart} prod=${prod} cart=${cart} setCart=${setCart} cmsg=${cmsg} ...${sh}/>`}
+  ${ok&&page==='lista'&&html`<${Lista} L=${listaDa(arg,params)} prod=${prod} ...${sh}/>`}
   ${ok&&page==='preferiti'&&html`<h1 class="mb-4 text-2xl font-bold">Preferiti</h1>${favs.length?html`<${Grid} items=${prod.filter(p=>favs.includes(p.sku))} ...${sh}/>`:html`<p class="rounded-xl bg-zinc-50 p-8 text-center text-zinc-600">Nessun preferito: tocca il cuore sui prodotti per salvarli qui.</p>`}`}
   ${ok&&page==='consigli'&&html`<${Trova} prod=${prod} ...${sh}/>`}
   ${ok&&page==='confronta'&&html`<${Confronta} prod=${prod} cmp=${cmp} setCmp=${setCmp} onCmp=${onCmp} onCart=${onCart} rev=${rev}/>`}
