@@ -401,10 +401,10 @@ const SLIDES=[
  {id:'pianoforte',t:'Trasporto e accordatura pianoforte',x:'Spostamenti in sicurezza e accordatura professionale.',cta:'Scopri il servizio',tipo:'foto',g:'#09090b,#e10600',link:'/servizio/pianoforte'},
  {id:'riparazioni',t:'Riparazione strumenti e apparecchiature',x:'Chitarre, casse, mixer e luci: diagnosi e preventivo.',cta:'Scopri le riparazioni',tipo:'foto',g:'#3f3f46,#b80500',link:'/servizio/riparazioni'}];
 /* LISTE (come dei volantini): una selezione di prodotti del catalogo con un suo indirizzo da mandare ai clienti, oversound.it/lista/<nome>/ .
-   codici = codici prodotto del gestionale, nell'ordine in cui compaiono. scade (facoltativo) = 'AAAA-MM-GGTHH:MM' mostra il conto alla rovescia.
+   codici = codici prodotto del gestionale, nell'ordine in cui compaiono. scade (facoltativo) = 'AAAA-MM-GGTHH:MM:00+01:00' (ora di Roma) mostra il conto alla rovescia; finito il tempo sparisce e la lista resta visibile.
    Prezzi, foto e disponibilità arrivano sempre dal gestionale. Lista al volo senza modificare il sito: /lista/?p=00182,00179&t=Titolo */
 const LISTE={
- 'pianoforte-natale':{titolo:'Il pianoforte digitale per Natale',testo:'Yamaha P-45 da solo, con il suo mobile L85 o tutto insieme in bundle: scegli quello che fa per te.',codici:['00182','00179','00178'],scade:''}
+ 'pianoforte-natale':{titolo:'Il pianoforte digitale per Natale',testo:'Yamaha P-45 da solo, con il suo mobile L85 o tutto insieme in bundle: scegli quello che fa per te.',codici:['00182','00179','00178'],scade:'2026-11-30T23:59:00+01:00'}
 };
 const SERV=[{id:'service',t:'Service Audio Video Luci',s:'Impianti audio, luci e video per eventi, concerti e feste, con tecnici e trasporto.',
  d:['Casse, mixer e microfoni per ogni evento','Illuminazione scenica e controller','Videoproiezione e led wall su richiesta','Montaggio, assistenza e smontaggio'],
@@ -501,7 +501,7 @@ const Grid=({items,...r})=>items.length?html`<div class="grid grid-cols-2 gap-3 
 const listaDa=(arg,params)=>{if(arg)return Object.prototype.hasOwnProperty.call(LISTE,arg)?LISTE[arg]:null;
  const c=(params.get('p')||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,40);return c.length?{titolo:(params.get('t')||'Prodotti selezionati per te').slice(0,90),testo:'',codici:c}:null};
 const ContoRovescia=({al})=>{const fine=new Date(al).getTime(),[ora,setOra]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setOra(Date.now()),1000);return()=>clearInterval(t)},[]);
- if(!fine)return null;const d=Math.max(0,fine-ora);if(!d)return html`<p class="os-lista-cd">Offerta terminata</p>`;const z=n=>String(n).padStart(2,'0');
+ if(!fine)return null;const d=Math.max(0,fine-ora);if(!d)return null;const z=n=>String(n).padStart(2,'0');
  return html`<div class="os-lista-cd" role="timer"><span>L’offerta scade tra</span>${[[Math.floor(d/864e5),'giorni'],[z(Math.floor(d/36e5)%24),'ore'],[z(Math.floor(d/6e4)%60),'min'],[z(Math.floor(d/1e3)%60),'sec']].map(([v,l])=>html`<b key=${l}>${v}<small>${l}</small></b>`)}</div>`};
 const Lista=({L,prod,...r})=>{if(!L)return html`<p class="os-lista-vuota">Questa selezione non esiste più. <a href="/catalogo" class="font-semibold text-brand">Guarda il catalogo</a></p>`;
  const items=L.codici.map(k=>prod.find(p=>p.sku===k||p.slug===k)).filter(Boolean);
