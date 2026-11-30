@@ -176,6 +176,8 @@ def pagine_fisse(tpl):
             if isinstance(x, dict) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", str(x.get("slug") or "")): info[x["slug"]] = x.get("titolo") or x["slug"]
     except Exception: pass
     for k, t in sorted(info.items()): P.append((f"info/{k}", t, "", True))
+    m = re.search(r"const LISTE=\{(.*?)\n\};", tpl, re.S)   # LISTE (selezioni come volantini): pagina vera per l'anteprima su WhatsApp, fuori da Google
+    for k, t, d in re.findall(r"'([a-z0-9][a-z0-9-]{0,79})':\{titolo:'([^']+)',testo:'([^']*)'", m.group(1) if m else ""): P.append((f"lista/{k}", t, d, False))
     return P
 
 
@@ -225,7 +227,7 @@ def main():
     # pagine fisse (catalogo, carrello, servizi, informative) e 404.html: con GitHub Pages fa aprire il sito a qualsiasi indirizzo
     fisse = pagine_fisse(tpl)
     for perc, t, d, ind in fisse: scrivi(os.path.join(QUI, *perc.split("/"), "index.html"), pagina_fissa(tpl, perc, t, d, ind))
-    for base in ("servizio", "info"):   # servizi e informative tolti dal sito: via anche la pagina
+    for base in ("servizio", "info", "lista"):   # servizi e informative tolti dal sito: via anche la pagina
         tenere = {p.split("/", 1)[1] for p, *_ in fisse if p.startswith(base + "/")}; cart = os.path.join(QUI, base)
         if os.path.isdir(cart):
             for x in os.listdir(cart):
