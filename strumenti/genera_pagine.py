@@ -59,7 +59,7 @@ def negozio(az):
         j["address"] = {"@type": "PostalAddress", "streetAddress": m.group(1), "postalCode": m.group(2), "addressLocality": m.group(3).strip(), "addressCountry": "IT"}
         if m.group(4): j["address"]["addressRegion"] = m.group(4)
     elif ind and not re.search(r"esempio", ind, re.I): j["address"] = ind
-    if az.get("whatsapp"): j["telephone"] = "+" + re.sub(r"\D", "", str(az["whatsapp"]))
+    j["telephone"] = "+393283238575"  # telefono del negozio (WhatsApp è un altro numero)
     if az.get("email"): j["email"] = az["email"]
     oh = orari_schema(az.get("orari"))
     if oh: j["openingHours"] = oh
