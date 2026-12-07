@@ -177,7 +177,13 @@ def pagine_fisse(tpl):
     except Exception: pass
     for k, t in sorted(info.items()): P.append((f"info/{k}", t, "", True))
     m = re.search(r"const LISTE=\{(.*?)\n\};", tpl, re.S)   # LISTE (selezioni come volantini): pagina vera per l'anteprima su WhatsApp, fuori da Google
-    for k, t, d in re.findall(r"'([a-z0-9][a-z0-9-]{0,79})':\{titolo:'([^']+)',testo:'([^']*)'", m.group(1) if m else ""): P.append((f"lista/{k}", t, d, False))
+    liste = [(k, t, d) for k, t, d in re.findall(r"'([a-z0-9][a-z0-9-]{0,79})':\{titolo:'([^']+)',testo:'([^']*)'", m.group(1) if m else "")]
+    try:   # le liste create nel gestionale (Sito web > Liste) prendono il posto di quelle scritte nel sito
+        li = leggi("/api/liste", prove=2)
+        if isinstance(li, dict) and isinstance(li.get("liste"), list):
+            liste = [(x["slug"], x.get("titolo") or x["slug"], x.get("testo") or "") for x in li["liste"] if isinstance(x, dict) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", str(x.get("slug") or ""))]
+    except Exception: pass
+    for k, t, d in liste: P.append((f"lista/{k}", t, d, False))
     return P
 
 
