@@ -360,7 +360,7 @@ const GESTIONALE={baseUrl:new URLSearchParams(location.search).get('api')||API_U
  async getA(u,t){try{const r=await fetch(this.baseUrl+u,{headers:t?{Authorization:'Bearer '+t}:{}});let j={};try{j=await r.json()}catch(e){}return{...j,ok:r.ok,status:r.status}}catch(e){return{ok:false,errore:'Il negozio non risponde: riprova tra poco.'}}},
  async post(u,d,t){try{const r=await fetch(this.baseUrl+u,{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify(d)});let j={};try{j=await r.json()}catch(e){}return{...j,ok:r.ok,status:r.status}}catch(e){return{ok:false,errore:'Il negozio non risponde: riprova tra poco.'}}},
  async carica(){const [lista,cfg]=await Promise.all([this.get('/api/lista').catch(()=>this.get('/api/catalogo').then(c=>c.prodotti)),this.get('/api/config')]);
-  const [vet,rec,pag,cat,fil]=await Promise.all([this.get('/api/vetrina').catch(()=>null),this.get('/api/recensioni').catch(()=>[]),this.get('/api/pagine').catch(()=>null),this.get('/api/categorie').catch(()=>null),this.get('/api/filtri').catch(()=>null)]);return{lista,cfg,vet,rec,pag,cat,fil}}};
+  const [vet,rec,pag,cat,fil]=await Promise.all([this.get('/api/vetrina').catch(()=>null),this.get('/api/recensioni').catch(()=>[]),this.get('/api/pagine').catch(()=>null),this.get('/api/categorie').catch(()=>null),this.get('/api/filtri').catch(()=>null)]);const li=await this.get('/api/liste').catch(()=>null);return{lista,cfg,vet,rec,pag,cat,fil,li}}};
 const DEMO=[
  {sku:'CH-001',nome:'Yamaha Pacifica 112V',marca:'Yamaha',categoria:'chitarre',sub:'Elettriche',sub2:'Pacifica',prezzo:289,stato:'nuovo',giacenza:4},
  {sku:'CH-002',nome:'Fender Player Stratocaster',marca:'Fender',categoria:'chitarre',sub:'Elettriche',sub2:'Stratocaster',prezzo:749,stato:'nuovo',giacenza:2},
@@ -408,6 +408,7 @@ const SLIDES=[
  {id:'riparazioni',t:'Riparazione strumenti e apparecchiature',x:'Chitarre, casse, mixer e luci: diagnosi e preventivo.',cta:'Scopri le riparazioni',tipo:'foto',g:'#3f3f46,#b80500',link:'/servizio/riparazioni'}];
 /* LISTE (come dei volantini): una selezione di prodotti del catalogo con un suo indirizzo da mandare ai clienti, oversound.it/lista/<nome>/ .
    codici = codici prodotto del gestionale, nell'ordine in cui compaiono. scade (facoltativo) = 'AAAA-MM-GGTHH:MM:00+01:00' (ora di Roma) mostra il conto alla rovescia; finito il tempo sparisce e la lista resta visibile.
+   Se il gestionale ha Sito web > Liste (/api/liste) comandano quelle; queste sotto restano solo di riserva.
    Prezzi, foto e disponibilità arrivano sempre dal gestionale. Lista al volo senza modificare il sito: /lista/?p=00182,00179&t=Titolo */
 const LISTE={
  'pianoforte-natale':{titolo:'Il pianoforte digitale per Natale',testo:'Yamaha P-45 da solo, con il suo mobile L85 o tutto insieme in bundle: scegli quello che fa per te.',codici:['00182','00179','00178'],scade:'2026-11-30T23:59:00+01:00'}
@@ -985,7 +986,7 @@ function App(){
     applicaTema(c.tema);if(Array.isArray(c.consegne))CONSEGNE=c.consegne;BONUS=Array.isArray(c.bonus)?c.bonus:[];if(c.spedizione_gratis_sopra!=null)FREE=+c.spedizione_gratis_sopra;if(c.spedizione_costo!=null)COSTO=+c.spedizione_costo;if(Array.isArray(c.metodi)&&c.metodi.length)PAGAM=c.metodi;else if(Array.isArray(c.pagamenti)&&c.pagamenti.length)PAGAM=c.pagamenti.map(k=>({chiave:k,tipo:k,nome:k==='contrassegno'?'Contrassegno (paghi alla consegna)':'Bonifico bancario',descrizione:''}));ISTR=c.bonifico_istruzioni||'';
     if(d.pag&&Array.isArray(d.pag.pagine))PAGINE=d.pag.pagine;const v=d.vet;if(v){const a=v.azienda||{};Object.assign(AZIENDA,{nome:a.nome||'',chi:a.chi_siamo||'',logo:a.logo||'',wa:normWa(a.whatsapp)||AZIENDA.wa,email:a.email||AZIENDA.email,indirizzo:a.indirizzo||AZIENDA.indirizzo,piva:a.piva||AZIENDA.piva,orari:(a.orari&&a.orari.length)?a.orari:AZIENDA.orari,social:a.social||{}});
      if(v.tempi_consegna)TEMPI=v.tempi_consegna;if(v.slide&&v.slide.length)SLIDES.splice(0,SLIDES.length,...v.slide.map(normS))}
-    if(c.account===false)ACCOUNT_ON=false;if(d.fil&&Array.isArray(d.fil.filtri))FILTRI=d.fil.filtri;
+    if(c.account===false)ACCOUNT_ON=false;if(d.fil&&Array.isArray(d.fil.filtri))FILTRI=d.fil.filtri;if(d.li&&Array.isArray(d.li.liste)){Object.keys(LISTE).forEach(k=>delete LISTE[k]);d.li.liste.forEach(x=>{if(x&&x.slug)LISTE[x.slug]={titolo:x.titolo||'',testo:x.testo||'',codici:Array.isArray(x.codici)?x.codici:[],scade:x.scade||''}})} /* LISTE dal gestionale (Sito web > Liste) */
     if(d.cat&&Array.isArray(d.cat.categorie)){CATINFO={};d.cat.categorie.forEach((x,i)=>{const subs={};(x.sottocategorie||[]).forEach((y,j)=>{subs[y.nome]={o:j,icona:y.icona||'',immagine:y.immagine||'',subs2:(y.sottocategorie||[]).map(z=>z.nome)}});CATINFO[x.nome]={o:i,icona:x.icona||'',immagine:x.immagine||'',subs}})}
     const g={};p.forEach(x=>{if(x.gruppo)g[x.gruppo]=(g[x.gruppo]||0)+1});p.forEach(x=>{x.nv=x.gruppo?g[x.gruppo]:0});
     const cs=[...new Set(p.map(x=>x.categoria))].sort((a,b)=>ordCat(a,b));CATS.splice(0,CATS.length,...cs.map(n=>[n,n,icona(n)]))}}
