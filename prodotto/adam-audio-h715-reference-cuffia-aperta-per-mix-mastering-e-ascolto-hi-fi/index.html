@@ -112,6 +112,8 @@ h1,h2,h3,.font-black{font-family:"Archivo","Inter",system-ui,sans-serif;letter-s
 /* pulsanti e campi in tutto il sito */
 .bg-brand{transition:background-color .2s,transform .2s,box-shadow .2s}
 a.bg-brand:hover,button.bg-brand:not(:disabled):hover{box-shadow:0 10px 24px -10px rgba(225,6,0,.75)}
+ /* tasti disattivati (es. «Aggiungi al carrello» su un prodotto esaurito) restano grigi anche con il colore del tema, che usa !important */
+ button.bg-brand:disabled{background-color:#d4d4d8!important;color:#fff;cursor:not-allowed;transform:none;box-shadow:none}
 .rounded-2xl{border-radius:22px}
 /* comparsa morbida delle sezioni mentre scorri (solo browser che lo supportano) */
 @supports (animation-timeline:view()){.os-rv{animation:os-in both var(--os-ease);animation-timeline:view();animation-range:entry 0% entry 35%}@keyframes os-in{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}}
