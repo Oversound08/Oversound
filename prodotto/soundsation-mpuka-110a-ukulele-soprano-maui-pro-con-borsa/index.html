@@ -362,8 +362,12 @@ const GESTIONALE={baseUrl:new URLSearchParams(location.search).get('api')||API_U
  async get(u){const r=await fetch(this.baseUrl+u);if(!r.ok)throw new Error(u);return r.json()},
  async getA(u,t){try{const r=await fetch(this.baseUrl+u,{headers:t?{Authorization:'Bearer '+t}:{}});let j={};try{j=await r.json()}catch(e){}return{...j,ok:r.ok,status:r.status}}catch(e){return{ok:false,errore:'Il negozio non risponde: riprova tra poco.'}}},
  async post(u,d,t){try{const r=await fetch(this.baseUrl+u,{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify(d)});let j={};try{j=await r.json()}catch(e){}return{...j,ok:r.ok,status:r.status}}catch(e){return{ok:false,errore:'Il negozio non risponde: riprova tra poco.'}}},
- async carica(){const [lista,cfg]=await Promise.all([this.get('/api/lista').catch(()=>this.get('/api/catalogo').then(c=>c.prodotti)),this.get('/api/config')]);
-  const [vet,rec,pag,cat,fil]=await Promise.all([this.get('/api/vetrina').catch(()=>null),this.get('/api/recensioni').catch(()=>[]),this.get('/api/pagine').catch(()=>null),this.get('/api/categorie').catch(()=>null),this.get('/api/filtri').catch(()=>null)]);const li=await this.get('/api/liste').catch(()=>null);return{lista,cfg,vet,rec,pag,cat,fil,li}}};
+ async carica(){const g=(u,x)=>this.get(u).catch(()=>x);   /* aggiornamento 99: tutte le domande al gestionale insieme (prima 3 giri uno dopo l'altro) */
+  const [lista,cfg,vet,rec,pag,cat,fil,li]=await Promise.all([this.get('/api/lista').catch(()=>this.get('/api/catalogo').then(c=>c.prodotti)),this.get('/api/config'),g('/api/vetrina',null),g('/api/recensioni',[]),g('/api/pagine',null),g('/api/categorie',null),g('/api/filtri',null),g('/api/liste',null)]);return{lista,cfg,vet,rec,pag,cat,fil,li}}};
+/* aggiornamento 99: copia dei dati del negozio sul telefono. Chi torna vede subito il catalogo, che si aggiorna appena arriva quello nuovo. */
+const DATI_SALVATI={k:'os-dati',max:864e5,
+ leggi(){try{const x=JSON.parse(localStorage.getItem(this.k)||'null');if(x&&x.u===GESTIONALE.baseUrl&&Date.now()-x.t<this.max&&x.d&&Array.isArray(x.d.lista))return x;}catch(e){}return null},
+ scrivi(txt){try{localStorage.setItem(this.k,'{"u":'+JSON.stringify(GESTIONALE.baseUrl)+',"t":'+Date.now()+',"d":'+txt+'}')}catch(e){try{localStorage.removeItem(this.k)}catch(_){}}}};
 const DEMO=[
  {sku:'CH-001',nome:'Yamaha Pacifica 112V',marca:'Yamaha',categoria:'chitarre',sub:'Elettriche',sub2:'Pacifica',prezzo:289,stato:'nuovo',giacenza:4},
  {sku:'CH-002',nome:'Fender Player Stratocaster',marca:'Fender',categoria:'chitarre',sub:'Elettriche',sub2:'Stratocaster',prezzo:749,stato:'nuovo',giacenza:2},
@@ -1003,17 +1007,20 @@ function App(){
   return()=>{clearTimeout(t);document.removeEventListener('visibilitychange',vis)}},[h]);
  const [path,qs]=h.split('?');const [page,arg0]=path.split('/').filter(Boolean),arg=arg0?decodeURIComponent(arg0):arg0;const params=new URLSearchParams(qs);
  const [prod,setProd]=useState(null),[sync,setSync]=useState(null),[err,setErr]=useState(false);
- const load=async()=>{setProd(null);let p,r,er=false;
-  try{if(!GESTIONALE.baseUrl){p=DEMO.map(x=>({...x}));r=DEMO_REV.map(x=>({...x}))}
-   else{const d=await GESTIONALE.carica(),V=(d.vet&&d.vet.vetrina)||{},c=d.cfg||{};EVID=(d.vet&&d.vet.evidenza)||null;p=d.lista.map(x=>normP(x,V));r=(d.rec||[]).map(x=>({...x,sku:x.codice}));
+ const elabora=d=>{let p,r;const V=(d.vet&&d.vet.vetrina)||{},c=d.cfg||{};EVID=(d.vet&&d.vet.evidenza)||null;p=d.lista.map(x=>normP(x,V));r=(d.rec||[]).map(x=>({...x,sku:x.codice}));
     applicaTema(c.tema);if(Array.isArray(c.consegne))CONSEGNE=c.consegne;BONUS=Array.isArray(c.bonus)?c.bonus:[];if(c.spedizione_gratis_sopra!=null)FREE=+c.spedizione_gratis_sopra;if(c.spedizione_costo!=null)COSTO=+c.spedizione_costo;if(Array.isArray(c.metodi)&&c.metodi.length)PAGAM=c.metodi;else if(Array.isArray(c.pagamenti)&&c.pagamenti.length)PAGAM=c.pagamenti.map(k=>({chiave:k,tipo:k,nome:k==='contrassegno'?'Contrassegno (paghi alla consegna)':'Bonifico bancario',descrizione:''}));ISTR=c.bonifico_istruzioni||'';
     if(d.pag&&Array.isArray(d.pag.pagine))PAGINE=d.pag.pagine;const v=d.vet;if(v){const a=v.azienda||{};Object.assign(AZIENDA,{nome:a.nome||'',chi:a.chi_siamo||'',logo:a.logo||'',wa:normWa(a.whatsapp)||AZIENDA.wa,email:a.email||AZIENDA.email,indirizzo:a.indirizzo||AZIENDA.indirizzo,piva:a.piva||AZIENDA.piva,orari:(a.orari&&a.orari.length)?a.orari:AZIENDA.orari,social:a.social||{}});
      if(v.tempi_consegna)TEMPI=v.tempi_consegna;if(v.slide&&v.slide.length)SLIDES.splice(0,SLIDES.length,...v.slide.map(normS))}
     if(c.account===false)ACCOUNT_ON=false;if(d.fil&&Array.isArray(d.fil.filtri))FILTRI=d.fil.filtri;if(d.li&&Array.isArray(d.li.liste)){Object.keys(LISTE).forEach(k=>delete LISTE[k]);d.li.liste.forEach(x=>{if(x&&x.slug)LISTE[x.slug]={titolo:x.titolo||'',testo:x.testo||'',codici:Array.isArray(x.codici)?x.codici:[],scade:x.scade||''}})} /* LISTE dal gestionale (Sito web > Liste) */
     if(d.cat&&Array.isArray(d.cat.categorie)){CATINFO={};d.cat.categorie.forEach((x,i)=>{const subs={};(x.sottocategorie||[]).forEach((y,j)=>{subs[y.nome]={o:j,icona:y.icona||'',immagine:y.immagine||'',subs2:(y.sottocategorie||[]).map(z=>z.nome)}});CATINFO[x.nome]={o:i,icona:x.icona||'',immagine:x.immagine||'',subs}})}
     const g={};p.forEach(x=>{if(x.gruppo)g[x.gruppo]=(g[x.gruppo]||0)+1});p.forEach(x=>{x.nv=x.gruppo?g[x.gruppo]:0});
-    const cs=[...new Set(p.map(x=>x.categoria))].sort((a,b)=>ordCat(a,b));CATS.splice(0,CATS.length,...cs.map(n=>[n,n,icona(n)]))}}
-  catch(e){er=true;p=DEMO_MODE?DEMO.map(x=>({...x})):[];r=DEMO_MODE?DEMO_REV.map(x=>({...x})):[]}
+    const cs=[...new Set(p.map(x=>x.categoria))].sort((a,b)=>ordCat(a,b));CATS.splice(0,CATS.length,...cs.map(n=>[n,n,icona(n)]));return [p,r]};   /* aggiornamento 99: dai dati del gestionale ai prodotti del sito (usato per la copia salvata e per quelli nuovi) */
+ const load=async()=>{let p,r,er=false,vista=false;const salv=DEMO_MODE?null:DATI_SALVATI.leggi();
+  if(salv&&GESTIONALE.baseUrl){try{[p,r]=elabora(salv.d);setProd(p);setRev(r);setSync(new Date(salv.t));vista=true}catch(e){}}if(!vista)setProd(null);
+  try{if(!GESTIONALE.baseUrl){p=DEMO.map(x=>({...x}));r=DEMO_REV.map(x=>({...x}))}
+   else{const d=await GESTIONALE.carica(),txt=JSON.stringify(d);if(vista&&JSON.stringify(salv.d)===txt){setSync(new Date());DATI_SALVATI.scrivi(txt);return}[p,r]=elabora(d);setTimeout(()=>DATI_SALVATI.scrivi(txt),0)}}
+  catch(e){if(vista){setSync(new Date());return}   /* il negozio non risponde ma c'è la copia salvata: resta quella */
+   er=true;p=DEMO_MODE?DEMO.map(x=>({...x})):[];r=DEMO_MODE?DEMO_REV.map(x=>({...x})):[]}
   setErr(er);setProd(p);setRev(r);setSync(new Date())};useEffect(()=>{load()},[]);
  const [f,setF]=useState(F0),[fo,setFo]=useState(false),[favs,setFavs]=useState(()=>ld('os-favs',[])),[cart,setCart]=useState(()=>ld('os-cart',{})),[osel,setOsel]=useState({}),[rec,setRec]=useState(()=>ld('os-rec',[])),[ord,setOrd]=useState('rilevanza'),[disp,setDisp]=useState(false),[toast,setToast]=useState(null),[rev,setRev]=useState([]),[sug,setSug]=useState(false),[mostra,setMostra]=useState(24),[tab,setTab]=useState('ev'),[mine,setMine]=useState(()=>ld('os-mierev',[])),[cmsg,setCmsg]=useState(null),[cmp,setCmp]=useState(()=>{const v=ld('os-cmp',[]);return Array.isArray(v)?v.slice(0,CMP_MAX):[]}),[cmpMsg,setCmpMsg]=useState('');
  REV=rev;PRODS=prod||[];const cmpR=React.useRef(cmp);cmpR.current=cmp;
